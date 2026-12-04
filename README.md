@@ -17,11 +17,15 @@ A small collection of fun, low-grind tweaks for SPT (Single Player Tushonka) and
   muzzle devices.
 - **Their own parts** – three grips (including the ribbed "bicycle" grip), three handguards,
   two dust covers, the tube stock, the "waffle" magazine, two flash hiders and an RK 62 M
-  suppressor. The parts swap between the two rifles, and the grips, the magazine and the flash
-  hiders fit other 7.62 AKs too.
+  suppressor. The RK 62 M handguard, flash hider and suppressor also come in black. The parts
+  swap between the two rifles, and the grips, the magazine and the flash hiders fit other
+  7.62 AKs too.
+- **RK 62 forward rail mount** – the Finnish side mount: it clamps on the side rail and puts a
+  Picatinny rail in front of the rear sight, so most sights fit. Side-rail sights that used to
+  poke through the dust cover no longer fit the RK.
 - **Skier** sells the rifles and every part: the RK 62 and its classic parts at loyalty level 2,
-  the RK 62 M (ready to go with a red dot, a front grip and a Magpul stock) and its parts at
-  level 3, and the suppressor at level 4.
+  the RK 62 M (in the Finnish army setup: Aimpoint Micro H-2, a front grip and a Magpul stock)
+  and its parts at level 3, and the suppressors at level 4.
 - If you also run Acid's Progressive Bot System (APBS) with its modded-weapon import switched
   on, PMCs carry them too.
 
@@ -33,12 +37,39 @@ A small collection of fun, low-grind tweaks for SPT (Single Player Tushonka) and
   each round shows its penetration value, coloured by how strong an armour it can beat:
   red (weak), orange, yellow, green, blue, purple (goes through almost anything).
 
+### FPV drone strikes
+- On **Customs, Woods, Shoreline, Lighthouse, Reserve and Streets** a raid can get up to two
+  kamikaze drones, never in the first 5 minutes (and some raids get none).
+- You'll hear it before you see it: the buzz fades in from far away, the drone circles you for a
+  few seconds, then dives. It blows up like an RGN impact grenade.
+- It only comes for players who are **outdoors under open sky**. Get under a roof and it hits
+  the roof instead.
+- **One hit brings it down** – it falls and goes off where it lands.
+- Carry **The Eye** signal detector and you get a warning about 30 seconds before it arrives.
+- Co-op: for now only the host gets targeted, and only the host sees and hears the drone.
+- Turn it off, or change how many drones come and when, under **FPV Drones** in F12.
+
+### Better spawns (host only)
+- **PMC groups spread out over the whole map** instead of piling into a few fixed spots – they
+  start at least 150 m from players and 90 m from other groups. On some maps PMC waves that
+  never showed up before now do.
+- **Rogue, raider and boss groups** no longer all spawn on the same spot.
+- Fixes bot PMCs that stood **frozen for the whole raid**, and PMC teammates that showed up far
+  away minutes after their leader.
+- Only the host's game spawns bots, so this only matters for whoever hosts. Settings under
+  **Spawns** in F12.
+
 ### Better flares
 - **White flares burn much longer** – 65 seconds from the flare gun and 80 seconds for the
   handheld flare, instead of 20. The coloured signal flares are unchanged.
 - **White flares are now parachute flares** – they drift down slowly and light up a wide area
   below them like a real illumination flare, with a slight flicker. You can actually use them
   to light up a night raid now.
+
+### Small fixes
+- **Turn your gun with the mouse** in the Edit Build and weapon modding screens again – hold the
+  left button on the background and move the mouse (for setups where the game's own drag does
+  nothing; the arrow keys work too).
 
 ### Traders and flea market
 - **Jaeger** sells white flare cartridges and white handheld flares for cash, and the green
@@ -61,7 +92,7 @@ A small collection of fun, low-grind tweaks for SPT (Single Player Tushonka) and
    needs the `SPT` part – the new guns' and the soda's models and textures are sent to everyone
    else automatically.
 
-Most things can be tweaked: flare settings in-game with **F12**, everything else in
+Most things can be tweaked: flares, drones and spawns in-game with **F12**, everything else in
 `SPT/user/mods/Tweakbox/config.json`.
 
 Uninstalling: sell or throw away any Iskub sodas and every RK 62 rifle, part and magazine first,

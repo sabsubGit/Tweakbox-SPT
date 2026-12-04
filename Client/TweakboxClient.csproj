@@ -32,6 +32,21 @@
       <HintPath>..\..\SAIN\SAIN-4.1.2-port\References\spt-common.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- UI event system (EditScreenRotate); the UnityEngine.Modules package doesn't carry it -->
+    <Reference Include="UnityEngine.UI">
+      <HintPath>/mnt/nvme1tb/SPT/EscapeFromTarkov_Data/Managed/UnityEngine.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- IAnimator / AnimatorStateInfoWrapper (PtrdHands) -->
+    <Reference Include="AnimationSystem.Types">
+      <HintPath>/mnt/nvme1tb/SPT/EscapeFromTarkov_Data/Managed/AnimationSystem.Types.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- EFT's UI screens derive from Sirenix's SerializedMonoBehaviour -->
+    <Reference Include="Sirenix.Serialization">
+      <HintPath>/mnt/nvme1tb/SPT/EscapeFromTarkov_Data/Managed/Sirenix.Serialization.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 
   <Target Name="CopyBuildOutput" AfterTargets="Build" Condition="'$(Configuration)' != 'Testing'">

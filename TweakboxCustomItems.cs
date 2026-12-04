@@ -128,6 +128,8 @@ public sealed class TweakboxCustomItems(
                 EditSlots(id, slots);
             }
 
+            EditAmmo(id, raw);
+
             if (raw.TryGetProperty("presets", out JsonElement presets) && presets.ValueKind == JsonValueKind.Array)
             {
                 foreach (JsonElement preset in presets.EnumerateArray())
@@ -136,6 +138,99 @@ public sealed class TweakboxCustomItems(
                 }
             }
         }
+    }
+
+    // Ammo plumbing for items with a new calibre (e.g. the PTRD's 14.5x114):
+    //   "chamberAmmo": [ids]                    - the rounds the new weapon's chamber(s) take
+    //   "cartridges": { "max": n, "filter": [ids] } - a new magazine's capacity and rounds
+    //   "stackSlot": { "max": n, "filter": [ids] }  - what a new ammo box holds
+    private void EditAmmo(MongoId id, JsonElement raw)
+    {
+        TemplateItemProperties? props = templateTable.Items[id].Properties;
+        if (props == null)
+        {
+            return;
+        }
+
+        if (raw.TryGetProperty("chamberAmmo", out JsonElement chamber) && chamber.ValueKind == JsonValueKind.Array)
+        {
+            HashSet<MongoId> ids = ReadIds(chamber);
+            int n = 0;
+            foreach (Slot slot in props.Chambers ?? [])
+            {
+                n += SetFilter(slot.Properties?.Filters, ids) ? 1 : 0;
+            }
+
+            logger.Info($"Tweakbox: custom items - {id}: {n} chamber(s) take {ids.Count} round type(s).");
+        }
+
+        if (raw.TryGetProperty("cartridges", out JsonElement cart) && cart.ValueKind == JsonValueKind.Object)
+        {
+            Slot? slot = props.Cartridges?.FirstOrDefault();
+            if (slot == null)
+            {
+                logger.Warning($"Tweakbox: custom items - {id} is not a magazine (no Cartridges).");
+            }
+            else
+            {
+                if (cart.TryGetProperty("max", out JsonElement max))
+                {
+                    slot.MaxCount = max.GetDouble();
+                }
+
+                if (cart.TryGetProperty("filter", out JsonElement f))
+                {
+                    SetFilter(slot.Properties?.Filters, ReadIds(f));
+                }
+
+                logger.Info($"Tweakbox: custom items - {id}: magazine holds {slot.MaxCount}.");
+            }
+        }
+
+        if (raw.TryGetProperty("stackSlot", out JsonElement stack) && stack.ValueKind == JsonValueKind.Object)
+        {
+            StackSlot? slot = props.StackSlots?.FirstOrDefault();
+            if (slot == null)
+            {
+                logger.Warning($"Tweakbox: custom items - {id} is not an ammo box (no StackSlots).");
+            }
+            else
+            {
+                if (stack.TryGetProperty("max", out JsonElement max))
+                {
+                    slot.MaxCount = max.GetDouble();
+                }
+
+                if (stack.TryGetProperty("filter", out JsonElement f))
+                {
+                    SetFilter(slot.Properties?.Filters, ReadIds(f));
+                }
+
+                logger.Info($"Tweakbox: custom items - {id}: ammo box holds {slot.MaxCount}.");
+            }
+        }
+    }
+
+    private static HashSet<MongoId> ReadIds(JsonElement array)
+    {
+        return array.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => new MongoId(e.GetString())).ToHashSet();
+    }
+
+    private static bool SetFilter(IEnumerable<SlotFilter>? filters, HashSet<MongoId> ids)
+    {
+        HashSet<MongoId>? filter = filters?.FirstOrDefault()?.Filter;
+        if (filter == null)
+        {
+            return false;
+        }
+
+        filter.Clear();
+        foreach (MongoId tpl in ids)
+        {
+            filter.Add(tpl);
+        }
+
+        return true;
     }
 
     // "slots": { "mod_x": { "filter": [ids] } | { "add": [ids] } | { "remove": true } } - edits the new item's own slots.
@@ -151,6 +246,17 @@ public sealed class TweakboxCustomItems(
         foreach (JsonProperty edit in edits.EnumerateObject())
         {
             Slot? slot = slots.FirstOrDefault(s => s.Name == edit.Name);
+            if (slot == null && edit.Value.TryGetProperty("copyFrom", out JsonElement from) && from.ValueKind == JsonValueKind.Object)
+            {
+                slot = CopySlot(id, edit.Name, from);
+                if (slot == null)
+                {
+                    continue;
+                }
+
+                slots.Add(slot);                    // then "filter" / "add" below apply to the copy
+            }
+
             if (slot == null)
             {
                 logger.Warning($"Tweakbox: custom items - {id} has no slot '{edit.Name}' to edit.");
@@ -188,6 +294,31 @@ public sealed class TweakboxCustomItems(
 
         props.Slots = slots;
         logger.Info($"Tweakbox: custom items - {id}: {edits.EnumerateObject().Count()} slot edit(s) applied.");
+    }
+
+    // "slots": { "mod_new": { "copyFrom": { "item": tpl, "slot": "mod_x" }, "filter": [ids] } } - a NEW slot on our item, a copy of another item's
+    // slot (same filters), e.g. the PTRD barrel's side-rail slot copies the AKMN's dovetail slot so every dovetail mount fits.
+    // The model needs a transform with the new slot's name (added by the bundle builder).
+    private Slot? CopySlot(MongoId id, string name, JsonElement from)
+    {
+        string? fromItem = from.TryGetProperty("item", out JsonElement i) ? i.GetString() : null;
+        string? fromSlot = from.TryGetProperty("slot", out JsonElement s) ? s.GetString() : null;
+        Slot? source = fromItem != null && templateTable.Items.TryGetValue(new MongoId(fromItem), out TemplateItem? src)
+            ? src.Properties?.Slots?.FirstOrDefault(x => x.Name == fromSlot)
+            : null;
+        if (source == null)
+        {
+            logger.Warning($"Tweakbox: custom items - {id}: no slot '{fromSlot}' on {fromItem} to copy for '{name}'.");
+            return null;
+        }
+
+        Slot copy = jsonUtil.Deserialize<Slot>(jsonUtil.Serialize(source))!;
+        copy.Name = name;
+        copy.Parent = id;
+        // a fixed id per item + slot (any 24-hex id works; slots are looked up by name)
+        copy.Id = new MongoId(Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(id + name)))[..24].ToLowerInvariant());
+        logger.Info($"Tweakbox: custom items - {id}: new slot '{name}' copied from {fromItem} '{fromSlot}'.");
+        return copy;
     }
 
     // "presets": [ { "id", "name", "default": true, "label", "items": [ { "id", "tpl", "parent", "slot" } ] } ] - the first

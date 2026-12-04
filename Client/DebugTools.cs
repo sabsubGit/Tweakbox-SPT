@@ -13,21 +13,15 @@ using UnityEngine;
 
 namespace TweakboxClient;
 
-// The F12 configuration manager looks for a class with this name (by reflection) in the tags of a setting.
-internal sealed class ConfigurationManagerAttributes
-{
-    public Action<ConfigEntryBase> CustomDrawer;
-    public bool? HideDefaultButton;
-    public bool? HideSettingName;
-    public int? Order;
-}
-
 internal static class DebugTools
 {
     private const string Section = "Debug (testing build only)";
 
     internal static void Bind(ConfigFile config)
     {
+        AddAction(config, "Send an FPV drone at me (in raid; The Eye warns, drone 30 s later)", () => FpvDirector.Instance?.LaunchNow(true), 11);
+        AddAction(config, "Send an FPV drone at me right now (in raid, no warning)", () => FpvDirector.Instance?.LaunchNow(false), 10);
+        AddButton(config, "Mail me The Eye (signal detector - warns of incoming drones)", FpvDrones.DetectorTemplate, 1, 9);
         AddAction(config, "Mail me the RK 62 test kit (every new part, magazines, ammo)", () => SendKit("rk62"), 7);
         AddButton(config, "Mail me 500,000 roubles", "5449016a4bdc2d6f028b456f", 500000, 6);
         AddButton(config, "Mail me 10,000 dollars", "5696686a4bdc2da3298b456a", 10000, 5);

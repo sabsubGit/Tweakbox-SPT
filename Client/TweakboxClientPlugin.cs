@@ -4,7 +4,7 @@ using HarmonyLib;
 
 namespace TweakboxClient;
 
-[BepInPlugin("com.local.tweakbox.client", "Tweakbox Client", "1.4.0")]
+[BepInPlugin("com.local.tweakbox.client", "Tweakbox Client", "1.5.0")]
 public class TweakboxClientPlugin : BaseUnityPlugin
 {
     // How long white flares burn. Applied in WhiteFlareLifetimePatch (see WhiteFlare.cs).
@@ -37,8 +37,15 @@ public class TweakboxClientPlugin : BaseUnityPlugin
 
         WhiteFlare.Bind(Config);
         AmmoPenLabels.Bind(Config);
+        SpawnSpread.Bind(Config);
+        EditScreenRotate.Bind(Config);
+        gameObject.AddComponent<EditScreenRotate>();
+        FpvDrones.Bind(Config);
+        gameObject.AddComponent<FpvDirector>();
 #if TWEAKBOX_DEBUG
         DebugTools.Bind(Config);
+        BotOverlay.Bind(Config);
+        gameObject.AddComponent<BotOverlay>();   // on BepInEx's own persistent manager object, like the F12 menu
 #endif
 
         new Harmony("com.local.tweakbox.client").PatchAll();

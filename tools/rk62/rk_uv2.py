@@ -128,6 +128,7 @@ def _config(name):                                                              
     if name.startswith('RK62M'):
         c[c.index('RK_top_cover_model')] = 'RK62M_top_cover_model'; c[c.index('RK_handguard_cheesegrater_model')] = 'RK62M_handguard_model'
         c.append('RK62M_side_rail_model')
+    if name == 'RK_forward_mount_model': c.append('RK62M_side_rail_model')       # it clamps on the dovetail (black or green, same shape)
     if name not in c: c.append(name)
     return c
 

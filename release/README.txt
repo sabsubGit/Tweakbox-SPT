@@ -10,9 +10,14 @@ WHAT IT DOES
       7.62x39 and take normal AK magazines, grips, stocks and muzzle devices.
       They come with their own parts: three grips, three handguards, two dust
       covers, a tube stock, the "waffle" magazine, two flash hiders and an
-      RK 62 M suppressor. The grips, magazine and flash hiders fit other 7.62
-      AKs too. Skier sells the rifles and every part (loyalty levels 2-4; the
-      RK 62 M comes with a red dot, a front grip and a Magpul stock). With
+      RK 62 M suppressor. The RK 62 M handguard, flash hider and suppressor
+      also come in black, and the RK 62 forward rail mount clamps on the side
+      rail and puts a Picatinny rail ahead of the rear sight for most sights.
+      The grips, magazine and flash hiders fit other 7.62 AKs too. Skier sells
+      the rifles and every part (loyalty levels 2-4; the RK 62 M comes in the
+      Finnish army setup: Aimpoint Micro H-2, a front grip and a Magpul stock).
+      Side-rail sights that poked through the RK's dust cover no longer fit
+      it. With
       Acid's Progressive Bot System (APBS) and its modded-weapon import switched
       on, PMCs carry them too. Players joining a host get the models and
       textures from the host's server automatically.
@@ -47,6 +52,27 @@ WHAT IT DOES
     - A magazine's "Load ammo" menu shows each round's penetration in brackets,
       coloured by the armour class it beats: red under 20, orange 20+, yellow
       30+, green 40+, blue 50+, purple 60+.
+    - FPV drone strikes: on Customs, Woods, Shoreline, Lighthouse, Reserve and
+      Streets, a raid gets 0-2 kamikaze drones, never in its first 5 minutes.
+      You hear the drone buzz in from far away; it circles you for a few
+      seconds and then dives at you. It goes off like an RGN impact grenade.
+      It only goes after a player who is outdoors under open sky - get under
+      a roof and it hits the roof instead. One hit from any gun brings it
+      down (it falls and goes off where it lands). Carry the signal detector
+      ("The Eye") and you get a warning about 30 seconds before it arrives.
+      Co-op: for now only the host is targeted, and only the host sees and
+      hears the drone.
+    - Spread-out spawns (counts only for the host, who spawns the bots): PMC
+      groups start from any PMC or player spawn point on the map, at least
+      150 m from human players and 90 m from other groups, instead of piling
+      into a few fixed spots - and PMC waves that never spawned at all on
+      some maps now do. Rogue, raider and boss groups no longer stack on the
+      same spawn point. Bot PMCs that spawned on a player spawn point no
+      longer stand frozen for the whole raid, and PMC followers join their
+      leader instead of spawning far away minutes later.
+    - Edit Build and weapon modding screens: hold the left mouse button on the
+      background and move the mouse to turn the weapon, for setups where the
+      game's own drag-to-rotate does nothing (the arrow keys work too).
 
 INSTALL (drag and drop)
   1. Copy the BepInEx and SPT folders from this zip into your SPT game folder
@@ -70,7 +96,10 @@ SETTINGS
           "White Flare - Light": burn time, descent speed, spotlight angle, range,
           brightness, visible distance, fill light and shadows. Turn "Slow Descent"
           and "Downward Spotlight" off for the vanilla behaviour. "Ammo Labels"
-          turns the penetration labels off.
+          turns the penetration labels off. "FPV Drones": on/off, most drones
+          per raid, the earliest minute and the buzz volume. "Spawns": the
+          spawn spreading and its distances. "Interface": the drag-to-rotate
+          fix.
 
 UPGRADING
   Replace BepInEx/plugins/TweakboxClient/TweakboxClient.dll (everyone).

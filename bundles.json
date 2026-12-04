@@ -281,6 +281,72 @@
         "cubemaps",
         "shaders"
       ]
+    },
+    {
+      "key": "assets/content/items/mods/tweakbox_rk62/handguard_rk62m_black.bundle",
+      "dependencyKeys": [
+        "assets/commonassets/physics/physicsmaterials.bundle",
+        "assets/content/items/mods/tweakbox_rk62/handguard_rk62m_black_textures.bundle",
+        "assets/content/items/mods/tweakbox_rk62/handguard_rk62m_black_nrm.bundle",
+        "assets/content/items/mods/tweakbox_rk62/handguard_rk62m_black_mesh.bundle",
+        "cubemaps",
+        "shaders"
+      ]
+    },
+    {
+      "key": "assets/content/items/mods/tweakbox_rk62/handguard_rk62m_black_mesh.bundle",
+      "dependencyKeys": [
+        "assets/content/items/mods/tweakbox_rk62/handguard_rk62m_black_textures.bundle",
+        "assets/content/items/mods/tweakbox_rk62/handguard_rk62m_black_nrm.bundle",
+        "cubemaps",
+        "shaders"
+      ]
+    },
+    {
+      "key": "assets/content/items/mods/tweakbox_rk62/handguard_rk62m_black_textures.bundle",
+      "dependencyKeys": []
+    },
+    {
+      "key": "assets/content/items/mods/tweakbox_rk62/handguard_rk62m_black_nrm.bundle",
+      "dependencyKeys": []
+    },
+    {
+      "key": "assets/content/items/mods/tweakbox_rk62/muzzle_rk62m_flashhider_black.bundle",
+      "dependencyKeys": [
+        "assets/commonassets/physics/physicsmaterials.bundle",
+        "assets/content/items/mods/tweakbox_rk62/muzzle_rk62m_flashhider_black_textures.bundle",
+        "assets/systems/effects/smoke.bundle",
+        "cubemaps",
+        "shaders"
+      ]
+    },
+    {
+      "key": "assets/content/items/mods/tweakbox_rk62/muzzle_rk62m_flashhider_black_textures.bundle",
+      "dependencyKeys": []
+    },
+    {
+      "key": "assets/content/items/mods/tweakbox_rk62/silencer_rk62m_black.bundle",
+      "dependencyKeys": [
+        "assets/commonassets/physics/physicsmaterials.bundle",
+        "assets/systems/effects/smoke.bundle",
+        "shaders"
+      ]
+    },
+    {
+      "key": "assets/content/items/mods/tweakbox_rk62/mount_rk62_forward.bundle",
+      "dependencyKeys": [
+        "assets/commonassets/physics/physicsmaterials.bundle",
+        "cubemaps",
+        "shaders"
+      ]
+    },
+    {
+      "key": "assets/content/items/mods/tweakbox_fpv/fpv_drone.bundle",
+      "dependencyKeys": [
+        "assets/commonassets/physics/physicsmaterials.bundle",
+        "cubemaps",
+        "shaders"
+      ]
     }
   ]
 }

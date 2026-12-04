@@ -46,6 +46,7 @@ V = {  # vanilla bundles
     "zhukov_glnrm": "assets/content/items/mods/handguards/handguard_ak_magpul_zhukov_u_lod0_gloss_nrm",
     "cover": "assets/content/items/mods/recievers/reciever_ak_izhmash_akm_std.bundle",
     "b33": "assets/content/items/mods/recievers/reciever_ak_zenit_b33.bundle",
+    "b13": "assets/content/items/mods/mounts/mount_dovetail_zenit_b13.bundle",                # Zenit B-13 dovetail rail platform
     "akml": "assets/content/items/mods/muzzle/muzzle_ak_izhmash_akml_762x39.bundle",
     "51t": "assets/content/items/mods/muzzle/muzzle_ar10_aac_blackout_51t_flash_hider_762x51.bundle",
     "51t_tex": "assets/content/items/mods/muzzle/muzzle_ar10_aac_blackout_51t_flash_hider_762x51_textures",
@@ -86,6 +87,18 @@ PARTS = {
     "silencer_rk62m":          dict(set=[V["sl7i"]], attach=MUZ + [(V["51t"], "mod_muzzle")], meshes=lods("silencer_borelock_aseutra_sl7i_bl_86x70", "RK62M_suppressor"),
                                     tex=TM + "RK62M_suppressor_model_", moves={"muzzleflash_000": SUP_TIP}),
 }
+# Black versions of the RK 62 M parts (user's Painter exports 2026-11-30, HDRP preset): same models, slots and moves as the green
+# ones, own bundles. The RK 62 M rail dust cover stays green-only.
+TBG = os.path.expanduser("~/Downloads/TarkovMods/RK 62 Black Guard/RK62_all_parts_RK ")
+TBM = os.path.expanduser("~/Downloads/TarkovMods/RK-62_FlashAndSupressorBlack/RK62M_muzzle_parts_RK ")
+PARTS["handguard_rk62m_black"] = dict(PARTS["handguard_rk62m"], tex=TBG + "RK62M_handguard_model_")
+PARTS["muzzle_rk62m_flashhider_black"] = dict(PARTS["muzzle_rk62m_flashhider"], tex=TBM + "RK62M_flash_hider_model_")
+PARTS["silencer_rk62m_black"] = dict(PARTS["silencer_rk62m"], tex=TBM + "RK62M_suppressor_model_")
+# RK 62 forward rail mount (2026-11-30, rk_mount.py): clamps on the left dovetail, Picatinny rail in front of the rear sight.
+# Cloned from the Zenit B-13 (self-contained bundle: root, mod_scope, LOD0/LOD1); its mod_scope moves to our rail.
+TFM = os.path.expanduser("~/Downloads/TarkovMods/ForwardMount/RK_forward_mount_RK ")
+PARTS["mount_rk62_forward"] = dict(set=[V["b13"]], attach=[("weapon", "mod_mount_000")], meshes=lods("mount_dovetail_zenit_b13", "RK_forward_mount"),
+                                   tex=TFM + "RK_forward_mount_model_", moves={"mod_scope": "RAIL_B13"})
 
 def new_cab(key):
     return "CAB-" + hashlib.md5(("tweakbox:" + key).encode()).hexdigest()
@@ -109,12 +122,23 @@ def root_frame(attach, moves_of=None):
     kind, slot = attach[0]
     F = weapon_frame(slot) @ RX90
     for key, sub in attach[1:]:
+        if sub not in part(key).nodes:                  # a slot node our build adds to that part (spec "new_nodes")
+            nd = new_node_for(key, sub)
+            S = np.eye(4); S[:3, :3] = np.array(nd.get("rot", np.eye(3)), float); S[:3, 3] = nd["pos"]
+            F = S @ RX90
+            continue
         S = F @ part(key).rel(sub)
         mv = (moves_of(key) or {}).get(sub) if moves_of else None
         if mv is not None and not isinstance(mv, str):
             S[:3, 3] = mv
         F = S @ RX90
     return F
+
+def new_node_for(key, name):
+    for spec in PARTS.values():
+        if spec["set"][0] == key and name in spec.get("new_nodes", {}):
+            return spec["new_nodes"][name]
+    raise KeyError(f"{name}: not a node of {key} and no spec adds it")
 
 def moves_for_vanilla(key):
     for spec in PARTS.values():
@@ -337,11 +361,13 @@ def build(name, spec, manifest):
     kind_size = next((v for k, v in MAX_TEX.items() if name.startswith(k)), 2048)
     tx = textures(spec["tex"], kind_size)
     changed = {k: set() for k in keys}
-    bounds = []
+    bounds, van_pts = [], []
     # moves: node local position so that its weapon-space position is the target
     moves = dict(spec.get("moves", {}))
     if moves.get("mod_scope") == "RAIL":
         moves["mod_scope"] = rail_point(P, Froot)
+    elif moves.get("mod_scope") == "RAIL_B13":
+        moves["mod_scope"] = mount_rail_point(P)
     for k, env in envs.items():
         for obj in env.objects:
             t = obj.type.name
@@ -357,7 +383,10 @@ def build(name, spec, manifest):
                     frame = Froot @ P.rel(mn)
                     pos, nrm = to_local(frame, d["pos"].astype(float), d["nrm"].astype(float))
                     uv, tris = d["uv"].astype(float), d["tris"].astype(np.int64)
-                    if mn.endswith("_LOD0"): bounds.append((frame, pos))
+                    if mn.endswith("_LOD0"):
+                        bounds.append((frame, pos))
+                        a = m.m_LocalAABB; c = np.array([a.m_Center.x, a.m_Center.y, a.m_Center.z]); e = np.array([a.m_Extent.x, a.m_Extent.y, a.m_Extent.z])
+                        R = P.rel(mn); van_pts += [R[:3, :3] @ (c + e * (np.array(t) * 2 - 1)) + R[:3, 3] for t in np.ndindex(2, 2, 2)]
                 write_mesh(obj, pos, nrm, uv, tris); changed[k].add(obj.path_id)
                 print(f"    mesh {mn} <- {src or 'blank'} ({len(pos)} verts)")
             elif t == "Texture2D":
@@ -386,17 +415,45 @@ def build(name, spec, manifest):
                     tt = obj.read_typetree(); tt["m_LocalPosition"] = dict(zip("xyz", map(float, q[:3])))
                     obj.save_typetree(tt); changed[k].add(obj.path_id)
                     print(f"    moved {go} -> weapon {np.round(moves[go], 4).tolist()}")
+    if spec.get("new_nodes"):
+        add_nodes(envs[main], Froot, spec["new_nodes"], changed[main])
+    if spec.get("env_hook"):                            # part-specific extra edits (e.g. its own animation clips)
+        spec["env_hook"](envs[main], changed[main])
     # drop collider around LOD0 (root space)
     if bounds:
         inv = np.linalg.inv(Froot)
         allp = np.vstack([((inv @ f)[:3, :3] @ p.T).T + (inv @ f)[:3, 3] for f, p in bounds])   # LOD0 vertices in root space
         lo, hi = allp.min(0), allp.max(0)
+        root_go = next(o.read_typetree()["m_GameObject"]["m_PathID"] for o in envs[main].objects
+                       if o.type.name == "Transform" and o.read_typetree()["m_Father"]["m_PathID"] == 0)
         for obj in envs[main].objects:
             if obj.type.name == "BoxCollider":
                 tt = obj.read_typetree()
+                if spec.get("collider_root_only") and tt["m_GameObject"]["m_PathID"] != root_go:
+                    continue                            # (colliders on moving sub-parts keep their own boxes)
                 tt["m_Center"] = dict(zip("xyz", map(float, (lo + hi) / 2))); tt["m_Size"] = dict(zip("xyz", map(float, np.maximum(hi - lo, 0.005))))
                 obj.save_typetree(tt); changed[main].add(obj.path_id)
                 print("    collider", np.round(hi - lo, 4).tolist())
+        # the inspector / modding screen turns an item about PreviewPivot.pivotPosition, which vanilla sets to the
+        # LOD0 bounds centre in root space - keep that true for our mesh (else parts spin round a far-off point)
+        for obj in envs[main].objects:
+            if obj.type.name == "MonoBehaviour":
+                try:
+                    tt = obj.read_typetree()
+                except Exception:
+                    continue
+                if "pivotPosition" in tt:
+                    tt["pivotPosition"] = dict(zip("xyz", map(float, (lo + hi) / 2)))
+                    # the preview camera backs off at most 2.7 m: a part much bigger than the vanilla one it replaces (the
+                    # PTRD's 1.35 m barrel on a 0.73 m Mosin barrel) is shrunk so it fits the view like the vanilla part did
+                    if van_pts:
+                        vsize = np.ptp(np.array(van_pts), axis=0).max(); osize = (hi - lo).max()
+                        if osize > vsize * 1.15:
+                            f = vsize / osize
+                            tt["scale"] = {k: float(v * f) for k, v in tt["scale"].items()}
+                            print(f"    preview scale x{f:.2f} (ours {osize:.3f} m vs vanilla {vsize:.3f} m)")
+                    obj.save_typetree(tt); changed[main].add(obj.path_id)
+                    print("    preview pivot", np.round((lo + hi) / 2, 4).tolist())
     entries = []
     for k, env in envs.items():
         for obj in env.objects:
@@ -405,7 +462,7 @@ def build(name, spec, manifest):
                 tt = obj.read_typetree(); nt = swap_strings(tt, cab_map)
                 if nt != tt: obj.save_typetree(nt)
             elif t == "AssetBundle":
-                tt = obj.read_typetree()
+                tt = EDITED_TREES.get((id(obj.assets_file), obj.path_id)) or obj.read_typetree()   # (add_nodes may have edited it)
                 tt["m_Name"] = newkey[k]; tt["m_AssetBundleName"] = newkey[k]
                 tt["m_Dependencies"] = [newkey.get(d, lower.get(d.lower(), d)) for d in tt["m_Dependencies"]]
                 base = (os.path.dirname(main) + "/" + old_stem).lower()
@@ -444,6 +501,62 @@ def build(name, spec, manifest):
         entries.append({"key": newkey[k], "dependencyKeys": [newkey.get(d, d) for d in manifest[k]["Dependencies"]]})
     return entries
 
+def mat_to_quat(R):
+    """3x3 rotation -> Unity quaternion dict (x, y, z, w)."""
+    w = np.sqrt(max(0.0, 1 + R[0, 0] + R[1, 1] + R[2, 2])) / 2
+    x = np.sqrt(max(0.0, 1 + R[0, 0] - R[1, 1] - R[2, 2])) / 2
+    y = np.sqrt(max(0.0, 1 - R[0, 0] + R[1, 1] - R[2, 2])) / 2
+    z = np.sqrt(max(0.0, 1 - R[0, 0] - R[1, 1] + R[2, 2])) / 2
+    x = np.copysign(x, R[2, 1] - R[1, 2]); y = np.copysign(y, R[0, 2] - R[2, 0]); z = np.copysign(z, R[1, 0] - R[0, 1])
+    return dict(x=float(x), y=float(y), z=float(z), w=float(w))
+
+EDITED_TREES = {}          # (file, path id) -> saved tree, for objects that get read again later
+
+def add_nodes(env, Froot, new_nodes, changed_set):
+    """New empty child nodes under a part's root (e.g. a slot the vanilla part never had): {name: {"like": existing node,
+    "pos": weapon-space xyz, "rot": weapon-space 3x3 (default identity)}}. Copies of the template node's GameObject +
+    Transform with fresh path ids, hooked under the root and added to the prefab's preload table."""
+    import copy, hashlib as hl
+    sf = next(f for f in env.file.files.values() if hasattr(f, "objects"))
+    gos = {pid: o for pid, o in sf.objects.items() if o.type.name == "GameObject"}
+    trs = {pid: o for pid, o in sf.objects.items() if o.type.name == "Transform"}
+    ttr = {pid: o.read_typetree() for pid, o in trs.items()}
+    name_of = {pid: gos[t["m_GameObject"]["m_PathID"]].read_typetree()["m_Name"] for pid, t in ttr.items()}
+    root = next(pid for pid, t in ttr.items() if t["m_Father"]["m_PathID"] == 0)
+    ab = next(o for o in sf.objects.values() if o.type.name == "AssetBundle"); abt = ab.read_typetree()
+    rt = trs[root].read_typetree()
+    inv = np.linalg.inv(Froot)
+    for name, nd in new_nodes.items():
+        if name in name_of.values():
+            raise ValueError(f"node {name} already exists")
+        t_pid = next(pid for pid, n in name_of.items() if n == nd["like"])
+        g_pid = ttr[t_pid]["m_GameObject"]["m_PathID"]
+        new_g, new_t = (int.from_bytes(hl.md5(f"tweakbox:{name}:{k}".encode()).digest()[:8], "little", signed=True) for k in ("go", "tr"))
+        assert new_g not in sf.objects and new_t not in sf.objects
+        g = copy.copy(gos[g_pid]); g.path_id = new_g; g.data = None
+        gt = gos[g_pid].read_typetree(); gt["m_Name"] = name; gt["m_Component"] = [{"component": {"m_FileID": 0, "m_PathID": new_t}}]
+        t = copy.copy(trs[t_pid]); t.path_id = new_t; t.data = None
+        tt = dict(ttr[t_pid]); tt["m_GameObject"] = {"m_FileID": 0, "m_PathID": new_g}; tt["m_Father"] = {"m_FileID": 0, "m_PathID": root}
+        tt["m_Children"] = []
+        R = np.array(nd.get("rot", np.eye(3)), float)
+        tt["m_LocalPosition"] = dict(zip("xyz", map(float, (inv @ np.array([*nd["pos"], 1.0]))[:3])))
+        tt["m_LocalRotation"] = mat_to_quat(Froot[:3, :3].T @ R)
+        tt["m_LocalScale"] = dict(x=1.0, y=1.0, z=1.0)
+        g.save_typetree(gt); t.save_typetree(tt)
+        sf.objects[new_g] = g; sf.objects[new_t] = t
+        rt["m_Children"].append({"m_FileID": 0, "m_PathID": new_t})
+        # the prefab's preload range must cover the new objects: append them and grow the entry that ends at the table's end
+        n0 = len(abt["m_PreloadTable"])
+        abt["m_PreloadTable"] += [{"m_FileID": 0, "m_PathID": new_g}, {"m_FileID": 0, "m_PathID": new_t}]
+        for c, v in abt["m_Container"]:
+            if v["preloadIndex"] + v["preloadSize"] == n0:
+                v["preloadSize"] += 2
+        changed_set.update({new_g, new_t, root, ab.path_id})
+        print(f"    new node {name} (copy of {nd['like']}) -> weapon {np.round(nd['pos'], 4).tolist()}")
+    trs[root].save_typetree(rt)
+    # UnityPy's read_typetree re-reads the ORIGINAL bytes, not saved edits: leave the edited tree for the bundle-identity step
+    ab.save_typetree(abt); EDITED_TREES[(id(ab.assets_file), ab.path_id)] = abt
+
 def rail_point(P, Froot):
     """mod_scope on the RK 62 M rail: same height above the rail top as the vanilla B-33 slot above its own rail."""
     van = P.rel("mod_scope")
@@ -467,6 +580,23 @@ def vanilla_points(P, Froot):
     f = vanF @ P.rel("reciever_ak_zenit_b33_LOD0"); w = (f[:3, :3] @ pv.T).T + f[:3, 3]
     s = (vanF @ P.rel("mod_scope"))[:3, 3]
     return float(s[2] - w[:, 2].max())
+
+def mount_rail_point(P):
+    """mod_scope on the RK forward mount's rail: same spot along the gun as the RK 62 M cover's slot (y .411, so optics sit the
+    same on both), and the same height above our rail top as the vanilla B-13 slot above its own rail top."""
+    import UnityPy as U
+    from UnityPy.helpers.MeshHelper import MeshHandler
+    d = np.load(os.path.join(MESH_DIR, "RK_forward_mount.npz"))["pos"]
+    top = d[(d[:, 1] < -0.3600) & (d[:, 1] > -0.4800) & (np.abs(d[:, 0]) < 0.011)][:, 2].max()
+    env = U.load(os.path.join(SA, V["b13"]))
+    m = next(o.read() for o in env.objects if o.type.name == "Mesh" and o.read().m_Name == "mount_dovetail_zenit_b13_LOD0")
+    h = MeshHandler(m); h.process(); pv = np.array(h.m_Vertices).reshape(-1, 3)
+    vanF = W.frame("mod_mount_000") @ RX90                       # where a B-13 sits on the AKMN
+    f = vanF @ P.rel("mount_dovetail_zenit_b13_LOD0"); w = (f[:3, :3] @ pv.T).T + f[:3, 3]
+    s_ = (vanF @ P.rel("mod_scope"))[:3, 3]
+    van_top = w[np.abs(w[:, 0] - s_[0]) < 0.011][:, 2].max()      # B-13 rail top under its slot
+    print(f"    B-13 slot {s_[2] - van_top:+.4f} m above its rail top; our rail top {top:.4f}")
+    return (0.0, -0.4110, float(top + (s_[2] - van_top)))
 
 # ------------------------------------------------------------------ the rifle --------------------------------------
 WEAPON_SET = ["assets/content/weapons/akm/weapon_izhmash_akmn_762x39_container.bundle",
@@ -496,9 +626,11 @@ def read_mesh(obj):
     tris = np.array([t for sub in h.get_triangles() for t in sub], dtype=np.int64).reshape(-1, 3)
     return pos, nrm, uv, tris
 
-def shift_clip_curves(env, deltas, prefix="Weapon_root/Weapon_root_anim/weapon/"):
+def shift_clip_curves(env, deltas, prefix="Weapon_root/Weapon_root_anim/weapon/", edit=None):
     """Add a constant offset to the localPosition curves of the named weapon nodes in every AnimationClip
-    (constant, dense and streamed curves, plus the per-curve start/stop values). Returns the changed path ids."""
+    (constant, dense and streamed curves, plus the per-curve start/stop values). Returns the changed path ids.
+    edit(tree) -> bool: optional extra edit of a clip's tree before the shift (UnityPy re-reads a clip's ORIGINAL bytes, so
+    every change to one clip has to happen on the one tree that gets saved)."""
     import zlib, struct
     f2u = lambda f: struct.unpack("<I", struct.pack("<f", f))[0]
     u2f = lambda u: struct.unpack("<f", struct.pack("<I", u))[0]
@@ -509,6 +641,7 @@ def shift_clip_curves(env, deltas, prefix="Weapon_root/Weapon_root_anim/weapon/"
         if obj.type.name != "AnimationClip":
             continue
         tt = obj.read_typetree(); mc = tt["m_MuscleClip"]; d = mc["m_Clip"]["data"]
+        edited = bool(edit and edit(tt))
         sc, dc = d["m_StreamedClip"]["curveCount"], d["m_DenseClip"]["m_CurveCount"]
         add, idx = {}, 0                                   # curve index -> offset
         for b in tt["m_ClipBindingConstant"]["genericBindings"]:
@@ -518,7 +651,7 @@ def shift_clip_curves(env, deltas, prefix="Weapon_root/Weapon_root_anim/weapon/"
                     add[idx + k] = target[b["path"]][k]
             idx += n
         assert idx == sc + dc + len(d["m_ConstantClip"]["data"]), tt["m_Name"]
-        if not add:
+        if not add and not edited:
             continue
         for ci, v in add.items():
             if ci >= sc + dc:
