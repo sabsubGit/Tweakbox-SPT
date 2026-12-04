@@ -42,6 +42,11 @@
       <HintPath>/mnt/nvme1tb/SPT/EscapeFromTarkov_Data/Managed/AnimationSystem.Types.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- Fika (optional at run time): co-op drone strikes, FpvFika.cs only -->
+    <Reference Include="Fika.Core">
+      <HintPath>/mnt/nvme1tb/SPT/BepInEx/plugins/Fika/Fika.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <!-- EFT's UI screens derive from Sirenix's SerializedMonoBehaviour -->
     <Reference Include="Sirenix.Serialization">
       <HintPath>/mnt/nvme1tb/SPT/EscapeFromTarkov_Data/Managed/Sirenix.Serialization.dll</HintPath>

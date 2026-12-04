@@ -14,7 +14,7 @@ using Random = UnityEngine.Random;
 
 namespace TweakboxClient;
 
-// FPV drone strikes (first version: single player / the host's own character only - co-op sync comes next).
+// FPV drone strikes. In co-op (Fika) the host runs them for everyone - see FpvNet for who does what.
 // On the outdoor maps 0-2 strikes per raid, never in the first minutes: a small kamikaze drone flies in from a few hundred
 // metres, weaving like a pilot flies it, buzzing, then dives at a player who is outdoors. It goes off like an RGN impact
 // grenade where it hits - if you went inside, it hits the roof (the fragments are real projectiles, so the roof stops them).
@@ -46,13 +46,12 @@ internal static class FpvDrones
             new ConfigDescription("How loud the incoming drone's motors are.", new AcceptableValueRange<float>(0f, 1.5f)));
     }
 
-    // Fika: only the host plans strikes (clients will follow its packets once co-op sync exists). Read by reflection so
-    // Tweakbox doesn't need Fika.
-    internal static bool IsFikaClient()
+    // A random player for a strike: a human (never a bot), alive, outdoors under open sky - in co-op any of the group.
+    internal static Player PickTarget(GameWorld world)
     {
-        Type utils = Type.GetType("Fika.Core.Main.Utils.FikaBackendUtils, Fika.Core");
-        object value = utils?.GetProperty("IsClient", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetValue(null);
-        return value is true;
+        List<Player> candidates = world.AllAlivePlayersList
+            .Where(p => p != null && !p.IsAI && p.HealthController.IsAlive && UnderOpenSky(p)).ToList();
+        return candidates.Count == 0 ? null : candidates[Random.Range(0, candidates.Count)];
     }
 
     // Outdoors and under open sky (not under a roof, a bridge or in a bunker).
@@ -153,7 +152,7 @@ internal sealed class FpvDirector : MonoBehaviour
 
         if (_times.Count > 0 && Time.time >= _times[0] && FpvDrones.Enabled.Value)
         {
-            if (Commit(world.MainPlayer, false))
+            if (Commit(FpvDrones.PickTarget(world), false))
             {
                 _times.RemoveAt(0);
             }
@@ -197,18 +196,22 @@ internal sealed class FpvDirector : MonoBehaviour
     {
         _world = world;
         _launches.Clear(); _pulses.Clear();
+        if (FpvDrones.Maps.Contains(world.LocationId ?? ""))
+        {
+            FpvModel.Load();                                    // co-op clients too: they show the host's drones
+        }
+
         PlanRaid(world);
     }
 
     private void PlanRaid(GameWorld world)
     {
         _times.Clear();
-        if (!FpvDrones.Maps.Contains(world.LocationId ?? "") || FpvDrones.IsFikaClient())
+        if (!FpvDrones.Maps.Contains(world.LocationId ?? "") || FpvNet.IsClient)
         {
-            return;
+            return;                                             // co-op clients: the host plans for everyone
         }
 
-        FpvModel.Load();
         int count = Random.Range(0, FpvDrones.MaxPerRaid.Value + 1);
         float first = FpvDrones.EarliestMinute.Value * 60f;
         for (int i = 0; i < count; i++)
@@ -230,12 +233,15 @@ internal sealed class FpvDirector : MonoBehaviour
             return false;
         }
 
-        if (delay > 0f && target.IsYourPlayer && FpvDrones.HasDetector(target))
+        if (delay > 0f)
         {
-            NotificationManager.DisplayWarningNotification("Signal detector: FPV drone launched towards you - about 30 seconds!", ENotificationDurationType.Long);
-            for (int k = 0; k < 3; k++)
+            if (target.IsYourPlayer)
             {
-                _pulses.Add((Time.time + k * 0.7f, target));
+                WarnIfDetector(target);
+            }
+            else
+            {
+                FpvNet.Send(new FpvMessage { Kind = FpvNet.Warn, ProfileId = target.ProfileId });   // their own screen
             }
         }
 
@@ -244,9 +250,49 @@ internal sealed class FpvDirector : MonoBehaviour
         return true;
     }
 
+    private void WarnIfDetector(Player player)
+    {
+        if (!FpvDrones.HasDetector(player))
+        {
+            return;
+        }
+
+        NotificationManager.DisplayWarningNotification("Signal detector: FPV drone launched towards you - about 30 seconds!", ENotificationDurationType.Long);
+        for (int k = 0; k < 3; k++)
+        {
+            _pulses.Add((Time.time + k * 0.7f, player));
+        }
+    }
+
+    // Co-op client: the host has sent a drone at someone - warn this player if it's them and they carry The Eye.
+    internal void OnNetWarn(string profileId)
+    {
+        Player me = Singleton<GameWorld>.Instantiated ? Singleton<GameWorld>.Instance.MainPlayer : null;
+        if (me != null && me.ProfileId == profileId && me.HealthController.IsAlive)
+        {
+            WarnIfDetector(me);
+        }
+    }
+
+    // Testing build: a strike on a random player who is outdoors (anyone in the group), like a real one.
+    internal void LaunchAtRandom()
+    {
+        FpvModel.Load();
+        if (FpvNet.IsClient || !Singleton<GameWorld>.Instantiated || !Commit(FpvDrones.PickTarget(Singleton<GameWorld>.Instance), false))
+        {
+            TweakboxClientPlugin.Log.LogWarning("FPV drones: no drone sent (host only, in a raid, someone outdoors under open sky).");
+        }
+    }
+
     internal void LaunchNow(bool withWarning)
     {
         FpvModel.Load();
+        if (FpvNet.IsClient)
+        {
+            TweakboxClientPlugin.Log.LogWarning("FPV drones: only the host can send test drones.");
+            return;
+        }
+
         if (!Singleton<GameWorld>.Instantiated || !Commit(Singleton<GameWorld>.Instance.MainPlayer, true, withWarning ? WarningSeconds : 0f))
         {
             TweakboxClientPlugin.Log.LogWarning("FPV drones: no drone sent (not in a raid, or dead).");
@@ -266,6 +312,15 @@ internal sealed class FpvDrone : MonoBehaviour
     private const float BuzzFadeIn = 5f;                                         // seconds
     private enum Phase { Approach, Loiter, Dive }
     private static AudioClip _buzzClip;
+    internal static readonly Dictionary<int, FpvDrone> Live = new();   // by Id (co-op messages name drones by it)
+    private static int _nextId;
+
+    internal int Id;
+    private bool _puppet, _reported;                        // puppet = a co-op client's copy that follows the host's drone
+    private float _sendTimer, _netTime;
+    private Vector3 _netPos, _netVel;
+    private Quaternion _netRot = Quaternion.identity;
+    private byte _netPhase;
 
     private Player _target;
     private Vector3 _velocity, _lastTarget;
@@ -288,6 +343,8 @@ internal sealed class FpvDrone : MonoBehaviour
         var go = new GameObject("TweakboxFpvDrone");
         go.transform.position = start;
         var drone = go.AddComponent<FpvDrone>();
+        drone.Id = ++_nextId;
+        Live[drone.Id] = drone;
         drone._target = target;
         drone._lastTarget = aim;
         drone._velocity = (aim - start).normalized * CruiseSpeed;
@@ -333,8 +390,15 @@ internal sealed class FpvDrone : MonoBehaviour
 
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
         _age += dt;
+        if (_puppet)
+        {
+            FollowHost(dt);
+            return;
+        }
+
         if (_age > 120f)
         {
+            FpvNet.Send(new FpvMessage { Kind = FpvNet.Remove, Id = Id });
             Destroy(gameObject);                            // lost its target somewhere: fly off quietly
             return;
         }
@@ -377,6 +441,12 @@ internal sealed class FpvDrone : MonoBehaviour
             transform.rotation = Quaternion.LookRotation(_velocity) * Quaternion.Euler(0f, 0f, -bank);
         }
 
+        SpinAndBuzz(dt);
+        SendState(dt);
+    }
+
+    private void SpinAndBuzz(float dt)
+    {
         for (int i = 0; i < _props.Length; i++)
         {
             _props[i].Rotate(0f, _spin[i] * (_falling ? 300f : 2600f) * dt, 0f, Space.Self);
@@ -387,6 +457,98 @@ internal sealed class FpvDrone : MonoBehaviour
             float wanted = _falling ? 0.6f : _state == Phase.Dive ? 1.3f : _state == Phase.Loiter ? 1.08f : 1f;
             _buzz.pitch = Mathf.MoveTowards(_buzz.pitch, wanted, dt * 0.6f);
             _buzz.volume = FpvDrones.BuzzVolume.Value * Mathf.SmoothStep(0f, 1f, _age / BuzzFadeIn);   // (user: fade in, don't just start)
+        }
+    }
+
+    // Co-op host: where the drone is, 15 times a second.
+    private void SendState(float dt)
+    {
+        _sendTimer -= dt;
+        if (_sendTimer > 0f || !FpvNet.IsHost)
+        {
+            return;
+        }
+
+        _sendTimer = 1f / 15f;
+        FpvNet.Send(new FpvMessage
+        {
+            Kind = FpvNet.State, Id = Id, Pos = transform.position, Vel = _velocity, Rot = transform.rotation,
+            Phase = (byte)(_falling ? 3 : (int)_state),
+        });
+    }
+
+    // Co-op client: follow the host's drone smoothly (a little ahead along its last known velocity to cover the lag).
+    private void FollowHost(float dt)
+    {
+        if (Time.time - _netTime > 5f)
+        {
+            Destroy(gameObject);                            // the host went quiet
+            return;
+        }
+
+        Vector3 predicted = _netPos + _netVel * Mathf.Min(Time.time - _netTime, 0.3f);
+        float k = 1f - Mathf.Exp(-12f * dt);
+        transform.position = (transform.position - predicted).sqrMagnitude > 400f ? predicted : Vector3.Lerp(transform.position, predicted, k);
+        transform.rotation = Quaternion.Slerp(transform.rotation, _netRot, k);
+        _falling = _netPhase == 3;
+        _state = (Phase)Mathf.Min(_netPhase, (byte)2);
+        SpinAndBuzz(dt);
+    }
+
+    internal static void OnNetState(FpvMessage m)
+    {
+        if (!Live.TryGetValue(m.Id, out FpvDrone drone) || drone == null)
+        {
+            FpvModel.Load();
+            var go = new GameObject("TweakboxFpvDrone");
+            go.transform.SetPositionAndRotation(m.Pos, m.Rot);
+            drone = go.AddComponent<FpvDrone>();
+            drone._puppet = true;
+            drone.Id = m.Id;
+            Live[m.Id] = drone;
+            TweakboxClientPlugin.Log.LogInfo("FPV drones: the host's drone is on its way.");
+        }
+
+        drone._netPos = m.Pos;
+        drone._netVel = m.Vel;
+        drone._netRot = m.Rot;
+        drone._netPhase = m.Phase;
+        drone._netTime = Time.time;
+    }
+
+    internal static void OnNetExplode(FpvMessage m)
+    {
+        if (Live.TryGetValue(m.Id, out FpvDrone drone) && drone != null)
+        {
+            drone._done = true;
+            Destroy(drone.gameObject);
+        }
+
+        ExplosionEffect(m.Pos, m.Vel, true);
+    }
+
+    internal static void OnNetRemove(int id)
+    {
+        if (Live.TryGetValue(id, out FpvDrone drone) && drone != null)
+        {
+            Destroy(drone.gameObject);
+        }
+    }
+
+    // Co-op host: a teammate hit the drone on their screen.
+    internal static void OnNetHit(int id)
+    {
+        if (Live.TryGetValue(id, out FpvDrone drone) && drone != null && !drone._puppet)
+        {
+            drone.ShotDown("by a teammate");
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (Live.TryGetValue(Id, out FpvDrone drone) && drone == this)
+        {
+            Live.Remove(Id);
         }
     }
 
@@ -476,7 +638,8 @@ internal sealed class FpvDrone : MonoBehaviour
         return found;
     }
 
-    // Shot: 1-2 hits drop it.
+    // Shot: one hit drops it. On a co-op client only this player's own shots count, and they are reported to the host, which
+    // brings the drone down for everyone.
     private void OnShot(DamageInfo damage)
     {
         if (_falling || _done)
@@ -484,27 +647,62 @@ internal sealed class FpvDrone : MonoBehaviour
             return;
         }
 
+        if (_puppet)
+        {
+            if (!_reported && damage.Player?.iPlayer != null && damage.Player.iPlayer.IsYourPlayer)
+            {
+                _reported = true;
+                FpvNet.Send(new FpvMessage { Kind = FpvNet.Hit, Id = Id });
+                TweakboxClientPlugin.Log.LogInfo("FPV drones: hit the drone - told the host.");
+            }
+
+            return;
+        }
+
         if (++_hits >= _hitsToDown)
         {
-            _falling = true;
-            _velocity = _velocity * 0.4f + Random.insideUnitSphere * 3f;
-            TweakboxClientPlugin.Log.LogInfo("FPV drones: drone shot down.");
+            ShotDown("shot");
         }
     }
 
+    private void ShotDown(string how)
+    {
+        if (_falling || _done)
+        {
+            return;
+        }
+
+        _falling = true;
+        _velocity = _velocity * 0.4f + Random.insideUnitSphere * 3f;
+        TweakboxClientPlugin.Log.LogInfo($"FPV drones: drone shot down ({how}).");
+    }
+
+    // Host / single player: the explosion with its damage (co-op clients get the effect from OnNetExplode).
     private void Explode(Vector3 position, Vector3 normal)
     {
         _done = true;
+        FpvNet.Send(new FpvMessage { Kind = FpvNet.Explode, Id = Id, Pos = position, Vel = normal });
+        ExplosionEffect(position, normal, false);
         try
         {
-            if (Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate().ToString(), FpvDrones.WarheadTemplate, null) is ThrowWeap warhead)
+            if (CreateWarhead() is ThrowWeap warhead)
             {
-                if (!string.IsNullOrEmpty(warhead.ExplosionEffectType))
+                // Grenade.Explosion, except for the damage type: with Fika an "artillery" blast is worked out here for every
+                // player and handed to each one (the route Fika's own artillery uses); a grenade's blast would only reach
+                // the host's own character. Fragments are bullets, so they reach everyone either way.
+                Vector3 at = position + normal * 0.08f;
+                EDamageType type = FpvNet.FikaLoaded ? EDamageType.Artillery : EDamageType.GrenadeFragment;
+                if (Singleton<GlobalEventDispatcher>.Instantiated)
                 {
-                    Singleton<Effects>.Instance.EmitGrenade(warhead.ExplosionEffectType, position, normal, 1f);
+                    Singleton<GlobalEventDispatcher>.Instance.GrenadeExplosion(position, null, false, 0f, 0f, -1);   // bots hear it
                 }
 
-                Grenade.Explosion(null, warhead, position, null, Singleton<GameWorld>.Instance.SharedBallisticsCalculator, warhead, normal * 0.08f);
+                warhead.Explosion(at, null, Singleton<GameWorld>.Instance.SharedBallisticsCalculator, warhead, () =>
+                {
+                    DamageInfo info = Grenade.GetDamageInfo(warhead, null, at, false);
+                    info.DamageType = type;
+                    return info;
+                }, 0f, 0f, null, false);
             }
         }
         catch (Exception ex)
@@ -513,6 +711,53 @@ internal sealed class FpvDrone : MonoBehaviour
         }
 
         Destroy(gameObject);
+    }
+
+    private static ThrowWeap CreateWarhead()
+    {
+        return Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate().ToString(), FpvDrones.WarheadTemplate, null) as ThrowWeap;
+    }
+
+    // The flash, smoke and bang, everywhere. On a co-op client also this player's own screen shake and concussion, which the
+    // host's explosion can't give them.
+    private static void ExplosionEffect(Vector3 position, Vector3 normal, bool coopClient)
+    {
+        try
+        {
+            ThrowWeap warhead = CreateWarhead();
+            if (warhead == null)
+            {
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(warhead.ExplosionEffectType))
+            {
+                Singleton<Effects>.Instance.EmitGrenade(warhead.ExplosionEffectType, position, normal, 1f);
+            }
+
+            Player me = coopClient && Singleton<GameWorld>.Instantiated ? Singleton<GameWorld>.Instance.MainPlayer : null;
+            if (me == null || !me.HealthController.IsAlive)
+            {
+                return;
+            }
+
+            float distance = Vector3.Distance(me.Position, position);
+            float shake = Mathf.InverseLerp(warhead.MaxExplosionDistance * 3f, warhead.MinExplosionDistance / 2f, distance);
+            if (shake > 0f)
+            {
+                me.ProceduralWeaponAnimation.StartCoroutine(me.ProceduralWeaponAnimation.ForceReact.GrenadeShake_CO(shake));
+            }
+
+            float contusion = Mathf.InverseLerp(warhead.Contusion.y, warhead.Contusion.x, distance) * warhead.Contusion.z;
+            if (contusion > 2f && !Physics.Linecast(position + normal * 0.1f, me.PlayerBones.Head.position, LayersMaskController.GrenadeObstaclesColliderMask))
+            {
+                me.ActiveHealthController?.DoContusion(contusion, 1f);
+            }
+        }
+        catch (Exception ex)
+        {
+            TweakboxClientPlugin.Log.LogError("FPV drones: explosion effect failed: " + ex);
+        }
     }
 
     // Placeholder look until the real model's bundle exists: a dark X frame, four props, a warhead underneath.

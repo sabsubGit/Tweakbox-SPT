@@ -1,10 +1,12 @@
 using BepInEx;
+using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using HarmonyLib;
 
 namespace TweakboxClient;
 
-[BepInPlugin("com.local.tweakbox.client", "Tweakbox Client", "1.5.0")]
+[BepInPlugin("com.local.tweakbox.client", "Tweakbox Client", "1.5.1")]
+[BepInDependency("com.fika.core", BepInDependency.DependencyFlags.SoftDependency)]   // optional: co-op drone strikes
 public class TweakboxClientPlugin : BaseUnityPlugin
 {
     // How long white flares burn. Applied in WhiteFlareLifetimePatch (see WhiteFlare.cs).
@@ -41,6 +43,11 @@ public class TweakboxClientPlugin : BaseUnityPlugin
         EditScreenRotate.Bind(Config);
         gameObject.AddComponent<EditScreenRotate>();
         FpvDrones.Bind(Config);
+        if (Chainloader.PluginInfos.ContainsKey("com.fika.core"))
+        {
+            FpvFika.Init();                         // only touches Fika when it is installed
+        }
+
         gameObject.AddComponent<FpvDirector>();
 #if TWEAKBOX_DEBUG
         DebugTools.Bind(Config);

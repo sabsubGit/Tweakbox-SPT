@@ -60,8 +60,10 @@ WHAT IT DOES
       a roof and it hits the roof instead. One hit from any gun brings it
       down (it falls and goes off where it lands). Carry the signal detector
       ("The Eye") and you get a warning about 30 seconds before it arrives.
-      Co-op: for now only the host is targeted, and only the host sees and
-      hears the drone.
+      Co-op: everyone sees and hears the same drone, it can come for anyone
+      in the group who is outside, and anyone can shoot it down. The host's
+      settings decide how many drones come and when. Everyone in the group
+      needs the same Tweakbox version.
     - Spread-out spawns (counts only for the host, who spawns the bots): PMC
       groups start from any PMC or player spawn point on the map, at least
       150 m from human players and 90 m from other groups, instead of piling

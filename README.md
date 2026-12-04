@@ -46,7 +46,9 @@ A small collection of fun, low-grind tweaks for SPT (Single Player Tushonka) and
   the roof instead.
 - **One hit brings it down** – it falls and goes off where it lands.
 - Carry **The Eye** signal detector and you get a warning about 30 seconds before it arrives.
-- Co-op: for now only the host gets targeted, and only the host sees and hears the drone.
+- Co-op: everyone sees and hears the same drone, it can come for anyone in the group who's outside, and anyone can
+  shoot it down. The host's settings decide how many drones come and when. Everyone in the group needs the same
+  Tweakbox version.
 - Turn it off, or change how many drones come and when, under **FPV Drones** in F12.
 
 ### Better spawns (host only)

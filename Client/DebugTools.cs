@@ -21,6 +21,7 @@ internal static class DebugTools
     {
         AddAction(config, "Send an FPV drone at me (in raid; The Eye warns, drone 30 s later)", () => FpvDirector.Instance?.LaunchNow(true), 11);
         AddAction(config, "Send an FPV drone at me right now (in raid, no warning)", () => FpvDirector.Instance?.LaunchNow(false), 10);
+        AddAction(config, "Send an FPV drone at a random outdoor player (co-op test; The Eye warns, drone 30 s later)", () => FpvDirector.Instance?.LaunchAtRandom(), 10);
         AddButton(config, "Mail me The Eye (signal detector - warns of incoming drones)", FpvDrones.DetectorTemplate, 1, 9);
         AddAction(config, "Mail me the RK 62 test kit (every new part, magazines, ammo)", () => SendKit("rk62"), 7);
         AddButton(config, "Mail me 500,000 roubles", "5449016a4bdc2d6f028b456f", 500000, 6);
